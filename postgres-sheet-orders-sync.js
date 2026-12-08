@@ -2,6 +2,7 @@
 //
 // Rebuilds the NerdWidgets Google Sheet Orders tab for:
 // - the last 7 PT days by default
+// - one channel only when CHANNEL_PLATFORM is set (for example, "etsy")
 //
 // Source of truth: Postgres (orders + order_items).
 //
@@ -29,6 +30,7 @@ const GOOGLE_SERVICE_ACCOUNT_KEY = process.env.GOOGLE_SERVICE_ACCOUNT_KEY || '/U
 
 const AMAZON_CHANNEL_ID = process.env.AMAZON_CHANNEL_ID || '248fdd46-cdff-4296-9598-51777a060859';
 const SHOPIFY_CHANNEL_ID = process.env.SHOPIFY_CHANNEL_ID || null; // optional override
+const CHANNEL_PLATFORM = String(process.env.CHANNEL_PLATFORM || '').trim().toLowerCase();
 
 let sheetsClientPromise = null;
 
@@ -579,6 +581,9 @@ async function rebuildDateBlock({ pool, header, headerIndex, datePt, channel, sh
   if (matchingRowNums.length) {
     startRow = Math.min(...matchingRowNums);
     const endExisting = Math.max(...matchingRowNums);
+    if (endExisting - startRow + 1 !== matchingRowNums.length) {
+      throw new Error(`Refusing to rebuild interleaved ${channelLabel} rows for ${dateSheet}; resolve the non-contiguous block first.`);
+    }
     existingCount = endExisting - startRow + 1;
   } else if (dateRowNums.length) {
     // Insert missing channel rows directly after existing rows for the same date.
@@ -715,12 +720,18 @@ async function main() {
       loadChannelSkuMap(pool, 'walmart_sku'),
     ]);
 
-    const channels = [
+    const availableChannels = [
       { platform: 'amazon', id: amazonChannelId, label: 'Amazon', skuMap: amazonSkuMap },
       { platform: 'shopify', id: shopifyChannelId, label: 'Shopify', skuMap: shopifySkuMap },
       { platform: 'etsy', id: etsyChannelId, label: 'Etsy', skuMap: etsySkuMap },
       { platform: 'walmart', id: walmartChannelId, label: 'Walmart', skuMap: walmartSkuMap }
     ].filter((c) => c.id);
+    if (CHANNEL_PLATFORM && !availableChannels.some((c) => c.platform === CHANNEL_PLATFORM)) {
+      throw new Error(`Unknown or unavailable CHANNEL_PLATFORM: ${CHANNEL_PLATFORM}`);
+    }
+    const channels = CHANNEL_PLATFORM
+      ? availableChannels.filter((c) => c.platform === CHANNEL_PLATFORM)
+      : availableChannels;
 
     // Sheet is tracked in PT day
     const nowPt = DateTime.now().setZone('America/Los_Angeles');
