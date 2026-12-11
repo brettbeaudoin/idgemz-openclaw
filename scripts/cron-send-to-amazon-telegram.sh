@@ -7,6 +7,12 @@ source /Users/bbeaudoin/clawd/idgemz-openclaw/scripts/cron-env.sh
 mkdir -p /Users/bbeaudoin/clawd/idgemz-openclaw/logs
 exec >> /Users/bbeaudoin/clawd/idgemz-openclaw/logs/send-to-amazon-telegram.log 2>&1
 
+MAC_REPORT_SENDERS_DISABLED_FILE="/Users/bbeaudoin/Library/Application Support/IDGemz/disable-mac-report-senders"
+if [[ -f "$MAC_REPORT_SENDERS_DISABLED_FILE" ]]; then
+  echo "[$(date +%Y-%m-%dT%H:%M:%S%z)] send-to-Amazon sender disabled; Edgar is the scheduled report sender"
+  exit 0
+fi
+
 echo "[$(date +%Y-%m-%dT%H:%M:%S%z)] starting send to amazon telegram"
 NODE_HEAP_LIMIT_MB="${SEND_TO_AMAZON_NODE_HEAP_MB:-1536}"
 MAX_RUNTIME_SECONDS="${SEND_TO_AMAZON_MAX_RUNTIME_SECONDS:-900}"
